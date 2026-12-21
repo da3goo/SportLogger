@@ -147,6 +147,7 @@ class ProgramRepositoryImpl @Inject constructor(
         } else {
             null
         }
+        val cleanDescription = request.description?.trim()?.takeIf { it.isNotEmpty() }
         val now = System.currentTimeMillis()
 
         return database.withTransaction {
@@ -163,6 +164,7 @@ class ProgramRepositoryImpl @Inject constructor(
                         exerciseType = request.exerciseType.toEntity(),
                         targetDurationSeconds = targetDuration,
                         restSeconds = request.restSeconds,
+                        description = cleanDescription,
                     ),
                 )
             } else {
@@ -176,6 +178,7 @@ class ProgramRepositoryImpl @Inject constructor(
                         exerciseType = request.exerciseType.toEntity(),
                         targetDurationSeconds = targetDuration,
                         restSeconds = request.restSeconds,
+                        description = cleanDescription,
                     ),
                 )
                 existingId

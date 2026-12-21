@@ -37,4 +37,5 @@ data class WorkoutExerciseLogEntity(
     val targetSetsSnapshot: Int,
     val targetDurationSecondsSnapshot: Int? = null,
     val restSecondsSnapshot: Int,
+    val description: String? = null,
 )

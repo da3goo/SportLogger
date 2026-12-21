@@ -26,7 +26,7 @@ import com.sporttracker.app.core.database.entity.WorkoutSetLogEntity
         WorkoutExerciseLogEntity::class,
         WorkoutSetLogEntity::class,
     ],
-    version = 3,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)

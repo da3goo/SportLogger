@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -187,6 +189,47 @@ fun StatsDetailScreen(
                 SessionOverviewCard(detail = detail)
             }
 
+            val note = detail.note?.takeIf { it.isNotBlank() }
+            if (note != null) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EditNote,
+                                    contentDescription = null,
+                                    tint = AthleticGreen,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Заметка о тренировке",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Text(
                     text = "Упражнения (${detail.exercises.size})",
@@ -311,23 +354,39 @@ private fun ExerciseDetailCard(exercise: StatsExerciseDetail) {
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    exercise.deltaFromPrevious?.let { delta ->
-                        val deltaColor = when (delta.isPositive) {
-                            true -> AthleticGreen
-                            false -> ErrorRed
-                            null -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
+                    val isExerciseSkipped = exercise.sets.isEmpty() || exercise.sets.none { it.isCompleted }
+                    if (isExerciseSkipped) {
                         Surface(
-                            color = deltaColor.copy(alpha = 0.14f),
+                            color = EnergyAmber.copy(alpha = 0.14f),
                             shape = MaterialTheme.shapes.small,
                         ) {
                             Text(
-                                text = delta.label,
+                                text = "Пропущено",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = deltaColor,
+                                color = EnergyAmber,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                        }
+                    } else {
+                        exercise.deltaFromPrevious?.let { delta ->
+                            val deltaColor = when (delta.isPositive) {
+                                true -> AthleticGreen
+                                false -> ErrorRed
+                                null -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            Surface(
+                                color = deltaColor.copy(alpha = 0.14f),
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text(
+                                    text = delta.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = deltaColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }

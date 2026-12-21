@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sporttracker.app.core.ui.components.StepValueControl
+import com.sporttracker.app.core.ui.components.formatSecondsTimer
 import com.sporttracker.app.core.ui.theme.AthleticGreen
 import com.sporttracker.app.core.ui.theme.EnergyAmber
 import com.sporttracker.app.core.ui.theme.OnAthleticGreen
@@ -97,10 +103,12 @@ fun SettingsRoute(
         onToggleTimerSound = viewModel::setTimerSoundEnabled,
         onToggleTimerVibration = viewModel::setTimerVibrationEnabled,
         onToggleFloatingTimer = viewModel::setFloatingTimerEnabled,
+        onInterExerciseRestSecondsChanged = viewModel::setInterExerciseRestSeconds,
         modifier = modifier,
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     uiState: SettingsUiState,
@@ -112,6 +120,7 @@ fun SettingsScreen(
     onToggleTimerSound: (Boolean) -> Unit,
     onToggleTimerVibration: (Boolean) -> Unit,
     onToggleFloatingTimer: (Boolean) -> Unit,
+    onInterExerciseRestSecondsChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -251,6 +260,52 @@ fun SettingsScreen(
                                     }
                                 },
                             )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Отдых между упражнениями",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "Запускается после последнего подхода, если впереди есть следующее упражнение",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            StepValueControl(
+                                valueText = if (uiState.interExerciseRestSeconds == 0) {
+                                    "Без отдыха"
+                                } else {
+                                    formatSecondsTimer(uiState.interExerciseRestSeconds)
+                                },
+                                onDecrement = {
+                                    onInterExerciseRestSecondsChanged(
+                                        (uiState.interExerciseRestSeconds - 15).coerceAtLeast(0),
+                                    )
+                                },
+                                onIncrement = {
+                                    onInterExerciseRestSecondsChanged(
+                                        (uiState.interExerciseRestSeconds + 15).coerceAtMost(600),
+                                    )
+                                },
+                                decrementEnabled = uiState.interExerciseRestSeconds > 0,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                listOf(0, 60, 90, 120, 180).forEach { preset ->
+                                    FilterChip(
+                                        selected = uiState.interExerciseRestSeconds == preset,
+                                        onClick = { onInterExerciseRestSecondsChanged(preset) },
+                                        label = {
+                                            Text(
+                                                if (preset == 0) "Выкл" else formatSecondsTimer(preset),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

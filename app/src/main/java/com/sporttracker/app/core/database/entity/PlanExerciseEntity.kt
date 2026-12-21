@@ -36,4 +36,5 @@ data class PlanExerciseEntity(
     val exerciseType: ExerciseType,
     val targetDurationSeconds: Int? = null,
     val restSeconds: Int,
+    val description: String? = null,
 )

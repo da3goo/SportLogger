@@ -105,6 +105,7 @@ class ProgramDetailViewModel @Inject constructor(
         exerciseType: ProgramExerciseType,
         targetDurationSeconds: Int?,
         restSeconds: Int,
+        description: String?,
     ) {
         val currentEditId = editingExercise.value?.id
         viewModelScope.launch {
@@ -118,6 +119,7 @@ class ProgramDetailViewModel @Inject constructor(
                         exerciseType = exerciseType,
                         targetDurationSeconds = targetDurationSeconds,
                         restSeconds = restSeconds,
+                        description = description,
                     ),
                 )
             }.onSuccess {

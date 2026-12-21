@@ -58,6 +58,7 @@ data class PlanExercise(
     val exerciseType: ProgramExerciseType,
     val targetDurationSeconds: Int?,
     val restSeconds: Int,
+    val description: String? = null,
 )
 
 data class CreateProgramRequest(
@@ -77,4 +78,5 @@ data class SavePlanExerciseRequest(
     val exerciseType: ProgramExerciseType,
     val targetDurationSeconds: Int?,
     val restSeconds: Int,
+    val description: String? = null,
 )

@@ -196,6 +196,7 @@ class DetermineNextPlanUseCaseTest {
         override suspend fun completeSession(sessionId: Long, finishedAtMillis: Long): WorkoutSession =
             error("Not used")
         override suspend fun cancelSession(sessionId: Long, finishedAtMillis: Long) = Unit
+        override suspend fun updateSessionNote(sessionId: Long, note: String?) = Unit
         override fun observeCompletedSessions(): Flow<List<WorkoutSession>> = emptyFlow()
     }
 }

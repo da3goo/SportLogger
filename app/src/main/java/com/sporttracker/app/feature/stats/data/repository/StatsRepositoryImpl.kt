@@ -81,7 +81,7 @@ class StatsRepositoryImpl @Inject constructor(
 
 internal fun exerciseGroupKey(exercise: StatsExerciseDetail): String {
     val idPart = exercise.exerciseId?.let { "id:$it" }
-        ?: "name:${exercise.name.trim().lowercase()}"
+        ?: "name:${exercise.name.trim().lowercase().replace('ё', 'е')}"
     return "${exercise.exerciseType.name}|$idPart"
 }
 

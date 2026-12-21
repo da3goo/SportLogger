@@ -1,6 +1,8 @@
 package com.sporttracker.app.feature.feed.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DynamicFeed
 import androidx.compose.material3.Card
@@ -52,6 +55,7 @@ fun FeedScreen(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -61,12 +65,20 @@ fun FeedScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.DynamicFeed,
-                    contentDescription = null,
-                    tint = AthleticGreen,
-                    modifier = Modifier.size(44.dp),
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = AthleticGreen.copy(alpha = 0.14f),
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.DynamicFeed,
+                            contentDescription = null,
+                            tint = AthleticGreen,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
                 Surface(
                     shape = MaterialTheme.shapes.small,
                     color = AthleticGreen.copy(alpha = 0.16f),

@@ -11,9 +11,12 @@
     <string name="rest_timer_channel_alert_name">Окончание отдыха</string>
     <string name="rest_timer_channel_alert_desc">Уведомление о завершении таймера отдыха</string>
     <string name="rest_timer_ongoing_title">Отдых: %1$s</string>
+    <string name="rest_timer_inter_exercise_ongoing_title">Отдых между упражнениями: %1$s</string>
+    <string name="rest_timer_next_exercise_subtitle">Далее: %1$s</string>
     <string name="rest_timer_ongoing_fallback_text">Таймер отдыха активен</string>
     <string name="rest_timer_action_add_15s">+15 сек</string>
     <string name="rest_timer_action_skip">Пропустить</string>
     <string name="rest_timer_finished_title">Отдых завершён</string>
     <string name="rest_timer_finished_text">Пора к следующему подходу</string>
+    <string name="rest_timer_finished_next_exercise_text">Пора к следующему упражнению</string>
 </resources>

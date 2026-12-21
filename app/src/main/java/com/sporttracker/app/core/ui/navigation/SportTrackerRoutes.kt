@@ -23,6 +23,9 @@ sealed interface SportTrackerRoute {
     data class ProgramDetail(val programId: Long) : SportTrackerRoute
 
     @Serializable
+    data class ProgramExerciseDetail(val programId: Long, val planExerciseId: Long) : SportTrackerRoute
+
+    @Serializable
     data object Feed : SportTrackerRoute
 
     @Serializable

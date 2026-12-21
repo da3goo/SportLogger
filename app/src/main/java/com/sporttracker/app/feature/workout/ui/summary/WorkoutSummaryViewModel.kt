@@ -7,6 +7,7 @@ import androidx.navigation.toRoute
 import com.sporttracker.app.core.ui.navigation.SportTrackerRoute
 import com.sporttracker.app.feature.workout.domain.model.WorkoutSession
 import com.sporttracker.app.feature.workout.domain.repository.WorkoutRepository
+import com.sporttracker.app.feature.workout.domain.usecase.DetectPersonalRecordsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,12 +23,16 @@ data class WorkoutSummaryUiState(
     val totalExercisesCount: Int = 0,
     val completedSetsCount: Int = 0,
     val totalSetsCount: Int = 0,
+    val noteText: String = "",
+    val personalRecordExerciseIds: Set<Long> = emptySet(),
+    val isSaving: Boolean = false,
 )
 
 @HiltViewModel
 class WorkoutSummaryViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val workoutRepository: WorkoutRepository,
+    private val detectPersonalRecordsUseCase: DetectPersonalRecordsUseCase,
 ) : ViewModel() {
 
     private val sessionId: Long = savedStateHandle.toRoute<SportTrackerRoute.WorkoutSummary>().sessionId
@@ -46,6 +51,11 @@ class WorkoutSummaryViewModel @Inject constructor(
             val completedSets = session?.exerciseLogs?.sumOf { ex ->
                 ex.sets.count { it.isCompleted }
             } ?: 0
+            val prIds = if (session != null) {
+                runCatching { detectPersonalRecordsUseCase(session) }.getOrDefault(emptySet())
+            } else {
+                emptySet()
+            }
 
             _uiState.update {
                 it.copy(
@@ -55,8 +65,26 @@ class WorkoutSummaryViewModel @Inject constructor(
                     totalExercisesCount = totalExercises,
                     completedSetsCount = completedSets,
                     totalSetsCount = totalSets,
+                    noteText = session?.note.orEmpty(),
+                    personalRecordExerciseIds = prIds,
                 )
             }
+        }
+    }
+
+    fun onNoteChanged(text: String) {
+        _uiState.update { it.copy(noteText = text) }
+    }
+
+    fun saveAndExit(onDone: () -> Unit) {
+        if (_uiState.value.isSaving) return
+        _uiState.update { it.copy(isSaving = true) }
+        viewModelScope.launch {
+            workoutRepository.updateSessionNote(
+                sessionId = sessionId,
+                note = _uiState.value.noteText,
+            )
+            onDone()
         }
     }
 }

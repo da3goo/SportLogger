@@ -14,6 +14,7 @@ data class RestTimerState(
     val endElapsedRealtimeMs: Long = 0L,
     val exerciseName: String = "",
     val setInfo: String = "",
+    val isInterExercise: Boolean = false,
 )
 
 @Singleton
@@ -27,6 +28,7 @@ class RestTimerStateHolder @Inject constructor() {
         elapsedRealtimeMs: Long,
         exerciseName: String = "",
         setInfo: String = "",
+        isInterExercise: Boolean = false,
     ) {
         if (durationSeconds <= 0) {
             skip()
@@ -41,6 +43,7 @@ class RestTimerStateHolder @Inject constructor() {
             endElapsedRealtimeMs = endMs,
             exerciseName = exerciseName,
             setInfo = setInfo,
+            isInterExercise = isInterExercise,
         )
     }
 

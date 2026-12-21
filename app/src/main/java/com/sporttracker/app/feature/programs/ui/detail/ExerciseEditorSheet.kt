@@ -51,6 +51,7 @@ fun ExerciseEditorSheet(
         exerciseType: ProgramExerciseType,
         targetDurationSeconds: Int?,
         restSeconds: Int,
+        description: String?,
     ) -> Unit,
 ) {
     val sheetState = rememberBottomSheetState(
@@ -59,6 +60,9 @@ fun ExerciseEditorSheet(
     )
     var name by rememberSaveable(initialExercise?.id) {
         mutableStateOf(initialExercise?.name.orEmpty())
+    }
+    var description by rememberSaveable(initialExercise?.id) {
+        mutableStateOf(initialExercise?.description.orEmpty())
     }
     var targetSets by rememberSaveable(initialExercise?.id) {
         mutableIntStateOf(initialExercise?.targetSets ?: 3)
@@ -112,6 +116,16 @@ fun ExerciseEditorSheet(
                 label = { Text("Название упражнения *") },
                 placeholder = { Text("Например: Жим лёжа или Планка") },
                 singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Описание / заметка") },
+                placeholder = { Text("Техника выполнения, настройка тренажёра, акценты") },
+                minLines = 2,
+                maxLines = 4,
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -261,6 +275,7 @@ fun ExerciseEditorSheet(
                             null
                         },
                         restSeconds,
+                        description.trim().takeIf { it.isNotEmpty() },
                     )
                 },
                 enabled = name.trim().isNotEmpty(),

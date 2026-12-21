@@ -1,6 +1,14 @@
 package com.sporttracker.app.feature.programs.ui.list
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +54,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +69,7 @@ import com.sporttracker.app.feature.programs.domain.model.Program
 import com.sporttracker.app.feature.programs.domain.model.ProgramDurationUnit
 import com.sporttracker.app.feature.programs.domain.model.ProgramScheduleType
 import com.sporttracker.app.feature.programs.domain.model.ProgramWeeklyPreset
+import com.sporttracker.app.feature.programs.ui.components.ProgramDurationProgressBar
 
 @Composable
 fun ProgramsListRoute(
@@ -122,6 +133,28 @@ fun ProgramsListScreen(
     modifier: Modifier = Modifier,
 ) {
     var programToDelete by remember { mutableStateOf<Program?>(null) }
+    val tabs = ProgramsFilterTab.entries
+    val pagerState = rememberPagerState(
+        initialPage = uiState.selectedTab.ordinal,
+        pageCount = { tabs.size },
+    )
+    val currentSelectedTab by rememberUpdatedState(uiState.selectedTab)
+
+    LaunchedEffect(uiState.selectedTab) {
+        val targetPage = uiState.selectedTab.ordinal
+        if (pagerState.currentPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val tab = tabs[page]
+            if (tab != currentSelectedTab) {
+                onSelectTab(tab)
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -140,14 +173,14 @@ fun ProgramsListScreen(
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
-                    selected = uiState.selectedTab == ProgramsFilterTab.ACTIVE,
+                    selected = pagerState.currentPage == ProgramsFilterTab.ACTIVE.ordinal,
                     onClick = { onSelectTab(ProgramsFilterTab.ACTIVE) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) {
                     Text("Мои (${uiState.programs.size})")
                 }
                 SegmentedButton(
-                    selected = uiState.selectedTab == ProgramsFilterTab.ARCHIVED,
+                    selected = pagerState.currentPage == ProgramsFilterTab.ARCHIVED.ordinal,
                     onClick = { onSelectTab(ProgramsFilterTab.ARCHIVED) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 ) {
@@ -157,47 +190,63 @@ fun ProgramsListScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val displayed = if (uiState.selectedTab == ProgramsFilterTab.ACTIVE) {
-                uiState.programs
-            } else {
-                uiState.archivedPrograms
-            }
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) { page ->
+                val tab = tabs[page]
+                val displayed = if (tab == ProgramsFilterTab.ACTIVE) {
+                    uiState.programs
+                } else {
+                    uiState.archivedPrograms
+                }
 
-            if (displayed.isEmpty()) {
-                ProgramsEmptyState(
-                    isArchiveTab = uiState.selectedTab == ProgramsFilterTab.ARCHIVED,
-                    onCreateClick = onOpenCreateSheet,
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(items = displayed, key = { it.id }) { program ->
-                        ProgramCard(
-                            program = program,
-                            onClick = { onOpenProgram(program.id) },
-                            onSetActive = { onSetActive(program.id) },
-                            onArchive = { onArchiveProgram(program.id) },
-                            onUnarchive = { onUnarchiveProgram(program.id) },
-                            onRequestDelete = { programToDelete = program },
+                if (displayed.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        ProgramsEmptyState(
+                            isArchiveTab = tab == ProgramsFilterTab.ARCHIVED,
+                            onCreateClick = onOpenCreateSheet,
                         )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 96.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = displayed, key = { it.id }) { program ->
+                            ProgramCard(
+                                program = program,
+                                onClick = { onOpenProgram(program.id) },
+                                onSetActive = { onSetActive(program.id) },
+                                onArchive = { onArchiveProgram(program.id) },
+                                onUnarchive = { onUnarchiveProgram(program.id) },
+                                onRequestDelete = { programToDelete = program },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }
         }
 
-        if (uiState.selectedTab == ProgramsFilterTab.ACTIVE) {
+        AnimatedVisibility(
+            visible = uiState.selectedTab == ProgramsFilterTab.ACTIVE,
+            enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = 0.85f),
+            exit = fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.85f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        ) {
             ExtendedFloatingActionButton(
                 onClick = onOpenCreateSheet,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text("Создать программу") },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
             )
         }
 
@@ -251,6 +300,7 @@ private fun ProgramsEmptyState(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp),
@@ -304,6 +354,7 @@ private fun ProgramCard(
     onArchive: () -> Unit,
     onUnarchive: () -> Unit,
     onRequestDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val totalExercises = program.plans.sumOf { it.exercises.size }
@@ -317,7 +368,7 @@ private fun ProgramCard(
         } else {
             BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -420,6 +471,11 @@ private fun ProgramCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            if (program.durationUnit != ProgramDurationUnit.UNSPECIFIED) {
+                Spacer(modifier = Modifier.height(10.dp))
+                ProgramDurationProgressBar(program = program)
+            }
 
             if (!program.isActive && !program.isArchived) {
                 Spacer(modifier = Modifier.height(12.dp))

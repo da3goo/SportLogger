@@ -30,9 +30,10 @@ interface ExerciseDao {
     suspend fun getOrCreate(name: String, createdAtMillis: Long): ExerciseEntity {
         val trimmed = name.trim()
         require(trimmed.isNotEmpty()) { "Exercise name must not be blank" }
-        val normalized = trimmed.lowercase()
+        val normalized = normalizeExerciseName(trimmed)
 
         findByNormalizedName(normalized)?.let { return it }
+        getAll().firstOrNull { normalizeExerciseName(it.name) == normalized }?.let { return it }
 
         val insertedId = insertIgnore(
             ExerciseEntity(
@@ -54,3 +55,6 @@ interface ExerciseDao {
         }
     }
 }
+
+fun normalizeExerciseName(name: String): String =
+    name.trim().lowercase().replace('ё', 'е')

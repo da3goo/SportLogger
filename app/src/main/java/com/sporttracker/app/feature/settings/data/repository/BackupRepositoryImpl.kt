@@ -87,6 +87,7 @@ class BackupRepositoryImpl @Inject constructor(
                                             exerciseType = item.planExercise.exerciseType,
                                             targetDurationSeconds = item.planExercise.targetDurationSeconds,
                                             restSeconds = item.planExercise.restSeconds,
+                                            description = item.planExercise.description,
                                         )
                                     },
                             )
@@ -105,6 +106,7 @@ class BackupRepositoryImpl @Inject constructor(
                     totalDurationSeconds = s.totalDurationSeconds,
                     workoutDate = s.workoutDate,
                     status = s.status,
+                    note = s.note,
                     exerciseLogs = sessionWithDetails.exerciseLogs
                         .sortedBy { it.exerciseLog.orderIndex }
                         .map { logWithSets ->
@@ -117,6 +119,7 @@ class BackupRepositoryImpl @Inject constructor(
                                 targetSetsSnapshot = log.targetSetsSnapshot,
                                 targetDurationSecondsSnapshot = log.targetDurationSecondsSnapshot,
                                 restSecondsSnapshot = log.restSecondsSnapshot,
+                                description = log.description,
                                 sets = logWithSets.sets
                                     .sortedBy { it.setNumber }
                                     .map { set ->
@@ -212,6 +215,7 @@ class BackupRepositoryImpl @Inject constructor(
                                         exerciseType = exDto.exerciseType,
                                         targetDurationSeconds = exDto.targetDurationSeconds,
                                         restSeconds = exDto.restSeconds,
+                                        description = exDto.description?.trim()?.takeIf { it.isNotEmpty() },
                                     ),
                                 )
                             }
@@ -234,6 +238,7 @@ class BackupRepositoryImpl @Inject constructor(
                         totalDurationSeconds = sessionDto.totalDurationSeconds,
                         workoutDate = sessionDto.workoutDate,
                         status = sessionDto.status,
+                        note = sessionDto.note?.trim()?.takeIf { it.isNotEmpty() },
                     ),
                 )
 
@@ -248,6 +253,7 @@ class BackupRepositoryImpl @Inject constructor(
                         targetSetsSnapshot = logDto.targetSetsSnapshot,
                         targetDurationSecondsSnapshot = logDto.targetDurationSecondsSnapshot,
                         restSecondsSnapshot = logDto.restSecondsSnapshot,
+                        description = logDto.description?.trim()?.takeIf { it.isNotEmpty() },
                     )
                 }
                 val insertedLogIds = workoutSessionDao.insertExerciseLogs(logEntities)

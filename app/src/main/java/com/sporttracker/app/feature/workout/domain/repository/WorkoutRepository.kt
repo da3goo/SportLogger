@@ -24,5 +24,7 @@ interface WorkoutRepository {
         finishedAtMillis: Long = System.currentTimeMillis(),
     )
 
+    suspend fun updateSessionNote(sessionId: Long, note: String?)
+
     fun observeCompletedSessions(): Flow<List<WorkoutSession>>
 }

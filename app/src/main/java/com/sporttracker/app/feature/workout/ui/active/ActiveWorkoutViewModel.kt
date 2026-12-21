@@ -6,13 +6,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import com.sporttracker.app.core.ui.navigation.SportTrackerRoute
+import com.sporttracker.app.feature.settings.data.preferences.TimerPreferences
+import com.sporttracker.app.feature.settings.data.preferences.TimerPreferencesRepository
 import com.sporttracker.app.feature.workout.domain.model.WorkoutExerciseLog
 import com.sporttracker.app.feature.workout.domain.model.WorkoutExerciseType
 import com.sporttracker.app.feature.workout.domain.model.WorkoutSession
 import com.sporttracker.app.feature.workout.domain.model.WorkoutSetLog
 import com.sporttracker.app.feature.workout.domain.repository.WorkoutRepository
 import com.sporttracker.app.feature.workout.domain.usecase.CompleteSetUseCase
+import com.sporttracker.app.feature.workout.domain.usecase.ExerciseProgressionUseCase
 import com.sporttracker.app.feature.workout.domain.usecase.FinishWorkoutSessionUseCase
+import com.sporttracker.app.feature.workout.domain.usecase.ProgressionHint
 import com.sporttracker.app.feature.workout.service.RestTimerController
 import com.sporttracker.app.feature.workout.service.RestTimerState
 import com.sporttracker.app.core.ui.components.formatDistanceKm
@@ -58,10 +62,15 @@ data class ActiveWorkoutUiState(
     val isResting: Boolean = false,
     val restTimerState: RestTimerState = RestTimerState(),
     val showExitDialog: Boolean = false,
+    val showSkipExerciseDialog: Boolean = false,
+    val progressionHintsByExerciseId: Map<Long, ProgressionHint> = emptyMap(),
     val errorMessage: String? = null,
 ) {
     val currentExercise: WorkoutExerciseLog?
         get() = session?.exerciseLogs?.getOrNull(currentExerciseIndex)
+
+    val currentProgressionHint: ProgressionHint?
+        get() = currentExercise?.let { progressionHintsByExerciseId[it.id] }
 
     val currentSet: WorkoutSetLog?
         get() = currentExercise?.sets?.getOrNull(currentSetIndex)
@@ -80,7 +89,9 @@ class ActiveWorkoutViewModel @Inject constructor(
     private val workoutRepository: WorkoutRepository,
     private val completeSetUseCase: CompleteSetUseCase,
     private val finishWorkoutSessionUseCase: FinishWorkoutSessionUseCase,
+    private val exerciseProgressionUseCase: ExerciseProgressionUseCase,
     private val restTimerController: RestTimerController,
+    private val timerPreferencesRepository: TimerPreferencesRepository,
 ) : ViewModel() {
 
     private val route = savedStateHandle.toRoute<SportTrackerRoute.ActiveWorkout>()
@@ -139,6 +150,9 @@ class ActiveWorkoutViewModel @Inject constructor(
                 val initialWeight = set?.weightKg ?: exercise?.suggestedWeightKg ?: 0.0
                 val initialReps = set?.reps ?: exercise?.suggestedReps ?: DEFAULT_REPS
                 val initialDistance = set?.distanceKm ?: exercise?.suggestedDistanceKm ?: 0f
+                val progressionHints = runCatching {
+                    exerciseProgressionUseCase(session)
+                }.getOrDefault(emptyMap())
 
                 _uiState.update {
                     it.copy(
@@ -149,6 +163,7 @@ class ActiveWorkoutViewModel @Inject constructor(
                         weightText = formatWeightKg(initialWeight),
                         repsText = initialReps.toString(),
                         distanceText = formatDistanceKm(initialDistance),
+                        progressionHintsByExerciseId = progressionHints,
                     )
                 }
 
@@ -351,13 +366,12 @@ class ActiveWorkoutViewModel @Inject constructor(
     ) {
         val currentSession = _uiState.value.session ?: return
         val updatedSession = replaceSetInSession(currentSession, exercise.id, updatedSet)
-        val isLastSetOfWorkout = isLastSet(
-            updatedSession,
-            _uiState.value.currentExerciseIndex,
-            _uiState.value.currentSetIndex,
-        )
+        val exIdx = _uiState.value.currentExerciseIndex
+        val setIdx = _uiState.value.currentSetIndex
+        val isLastSetOfWorkout = isLastSet(updatedSession, exIdx, setIdx)
 
-        val shouldStartRest = !isLastSetOfWorkout && exercise.restSeconds > 0
+        val restPlan = resolveRestPlan(updatedSession, exIdx, setIdx, exercise, updatedSet.setNumber)
+        val shouldStartRest = restPlan != null
         _uiState.update {
             it.copy(
                 session = updatedSession,
@@ -369,11 +383,12 @@ class ActiveWorkoutViewModel @Inject constructor(
             )
         }
 
-        if (shouldStartRest) {
+        if (restPlan != null) {
             restTimerController.startTimer(
-                durationSeconds = exercise.restSeconds,
-                exerciseName = exercise.name,
-                setInfo = "Подход ${updatedSet.setNumber} из ${exercise.targetSets}",
+                durationSeconds = restPlan.durationSeconds,
+                exerciseName = restPlan.exerciseName,
+                setInfo = restPlan.setInfo,
+                isInterExercise = restPlan.isInterExercise,
             )
         }
     }
@@ -525,13 +540,12 @@ class ActiveWorkoutViewModel @Inject constructor(
     ) {
         val currentSession = _uiState.value.session ?: return
         val updatedSession = replaceSetInSession(currentSession, exercise.id, updatedSet)
-        val isLastSetOfWorkout = isLastSet(
-            updatedSession,
-            _uiState.value.currentExerciseIndex,
-            _uiState.value.currentSetIndex,
-        )
+        val exIdx = _uiState.value.currentExerciseIndex
+        val setIdx = _uiState.value.currentSetIndex
+        val isLastSetOfWorkout = isLastSet(updatedSession, exIdx, setIdx)
 
-        val shouldStartRest = !isLastSetOfWorkout && exercise.restSeconds > 0
+        val restPlan = resolveRestPlan(updatedSession, exIdx, setIdx, exercise, updatedSet.setNumber)
+        val shouldStartRest = restPlan != null
         _uiState.update {
             it.copy(
                 session = updatedSession,
@@ -543,11 +557,12 @@ class ActiveWorkoutViewModel @Inject constructor(
             )
         }
 
-        if (shouldStartRest) {
+        if (restPlan != null) {
             restTimerController.startTimer(
-                durationSeconds = exercise.restSeconds,
-                exerciseName = exercise.name,
-                setInfo = "Подход ${updatedSet.setNumber} из ${exercise.targetSets}",
+                durationSeconds = restPlan.durationSeconds,
+                exerciseName = restPlan.exerciseName,
+                setInfo = restPlan.setInfo,
+                isInterExercise = restPlan.isInterExercise,
             )
         }
     }
@@ -569,21 +584,70 @@ class ActiveWorkoutViewModel @Inject constructor(
         val updatedSession = currentSession.copy(exerciseLogs = updatedExercises)
         _uiState.update { it.copy(session = updatedSession) }
 
-        val isLastSetOfWorkout = isLastSet(updatedSession, _uiState.value.currentExerciseIndex, _uiState.value.currentSetIndex)
+        val exIdx = _uiState.value.currentExerciseIndex
+        val setIdx = _uiState.value.currentSetIndex
+        val isLastSetOfWorkout = isLastSet(updatedSession, exIdx, setIdx)
         if (isLastSetOfWorkout) {
             completeWorkout()
             return
         }
 
-        if (exercise.restSeconds > 0) {
+        val restPlan = resolveRestPlan(updatedSession, exIdx, setIdx, exercise, updatedSet.setNumber)
+        if (restPlan != null) {
             _uiState.update { it.copy(isResting = true) }
             restTimerController.startTimer(
-                durationSeconds = exercise.restSeconds,
-                exerciseName = exercise.name,
-                setInfo = "Подход ${updatedSet.setNumber} из ${exercise.targetSets}",
+                durationSeconds = restPlan.durationSeconds,
+                exerciseName = restPlan.exerciseName,
+                setInfo = restPlan.setInfo,
+                isInterExercise = restPlan.isInterExercise,
             )
         } else {
             advanceToNextSetOrExercise(updatedSession)
+        }
+    }
+
+    private data class RestPlan(
+        val durationSeconds: Int,
+        val exerciseName: String,
+        val setInfo: String,
+        val isInterExercise: Boolean,
+    )
+
+    private suspend fun resolveRestPlan(
+        session: WorkoutSession,
+        exIdx: Int,
+        setIdx: Int,
+        currentExercise: WorkoutExerciseLog,
+        completedSetNumber: Int,
+    ): RestPlan? {
+        if (isLastSet(session, exIdx, setIdx)) return null
+        val isLastSetOfExercise = setIdx + 1 >= currentExercise.sets.size
+        return if (isLastSetOfExercise) {
+            val nextExercise = session.exerciseLogs.getOrNull(exIdx + 1) ?: return null
+            val interExerciseRest = runCatching {
+                timerPreferencesRepository.getCurrent().interExerciseRestSeconds
+            }.getOrDefault(TimerPreferences.DEFAULT_INTER_EXERCISE_REST_SECONDS)
+            if (interExerciseRest > 0) {
+                RestPlan(
+                    durationSeconds = interExerciseRest,
+                    exerciseName = nextExercise.name,
+                    setInfo = "",
+                    isInterExercise = true,
+                )
+            } else {
+                null
+            }
+        } else {
+            if (currentExercise.restSeconds > 0) {
+                RestPlan(
+                    durationSeconds = currentExercise.restSeconds,
+                    exerciseName = currentExercise.name,
+                    setInfo = "Подход $completedSetNumber из ${currentExercise.targetSets}",
+                    isInterExercise = false,
+                )
+            } else {
+                null
+            }
         }
     }
 
@@ -684,6 +748,71 @@ class ActiveWorkoutViewModel @Inject constructor(
 
     fun dismissExitConfirmation() {
         _uiState.update { it.copy(showExitDialog = false) }
+    }
+
+    fun requestSkipExerciseConfirmation() {
+        if (_uiState.value.isFinishing || _uiState.value.currentExercise == null) return
+        _uiState.update { it.copy(showSkipExerciseDialog = true) }
+    }
+
+    fun dismissSkipExerciseConfirmation() {
+        _uiState.update { it.copy(showSkipExerciseDialog = false) }
+    }
+
+    fun confirmSkipExercise() {
+        val state = _uiState.value
+        val session = state.session ?: return
+        if (state.isFinishing) return
+
+        stopwatchJob?.cancel()
+        restTimerController.skipTimer()
+
+        viewModelScope.launch {
+            if (state.isAwaitingRepsInput) {
+                savePendingRepsIfAny()
+            }
+            if (state.isAwaitingDistanceInput) {
+                savePendingDistanceIfAny()
+            }
+
+            val updatedSession = _uiState.value.session ?: session
+            val nextExIdx = state.currentExerciseIndex + 1
+            val nextEx = updatedSession.exerciseLogs.getOrNull(nextExIdx)
+            val nextSet = nextEx?.sets?.firstOrNull()
+
+            _uiState.update {
+                it.copy(
+                    showSkipExerciseDialog = false,
+                    isAwaitingRepsInput = false,
+                    pendingRepsSetId = null,
+                    pendingFinishAfterReps = false,
+                    isAwaitingDistanceInput = false,
+                    pendingDistanceSetId = null,
+                    pendingFinishAfterDistance = false,
+                    isResting = false,
+                    isStopwatchRunning = false,
+                    stopwatchElapsedSeconds = 0,
+                    targetDurationReached = false,
+                )
+            }
+
+            if (nextEx == null || nextSet == null) {
+                completeWorkout()
+            } else {
+                val nextWeight = nextSet.weightKg ?: nextEx.suggestedWeightKg ?: 0.0
+                val nextReps = nextSet.reps ?: nextEx.suggestedReps ?: DEFAULT_REPS
+                val nextDistance = nextSet.distanceKm ?: nextEx.suggestedDistanceKm ?: 0f
+                _uiState.update {
+                    it.copy(
+                        currentExerciseIndex = nextExIdx,
+                        currentSetIndex = 0,
+                        weightText = formatWeightKg(nextWeight),
+                        repsText = nextReps.toString(),
+                        distanceText = formatDistanceKm(nextDistance),
+                    )
+                }
+            }
+        }
     }
 
     fun finishEarlyAndSave() {

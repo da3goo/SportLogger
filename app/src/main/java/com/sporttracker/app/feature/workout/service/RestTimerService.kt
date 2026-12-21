@@ -90,6 +90,7 @@ class RestTimerService : Service() {
                 val durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 0)
                 val exerciseName = intent.getStringExtra(EXTRA_EXERCISE_NAME).orEmpty()
                 val setInfo = intent.getStringExtra(EXTRA_SET_INFO).orEmpty()
+                val isInterExercise = intent.getBooleanExtra(EXTRA_IS_INTER_EXERCISE, false)
 
                 if (durationSeconds <= 0) {
                     handleSkip()
@@ -101,6 +102,7 @@ class RestTimerService : Service() {
                     elapsedRealtimeMs = SystemClock.elapsedRealtime(),
                     exerciseName = exerciseName,
                     setInfo = setInfo,
+                    isInterExercise = isInterExercise,
                 )
                 startForegroundWithNotification()
                 syncOverlay()
@@ -207,7 +209,13 @@ class RestTimerService : Service() {
     private fun showFinishedNotification(state: RestTimerState) {
         if (!hasNotificationPermission()) return
         val contentText = buildString {
-            append(getString(R.string.rest_timer_finished_text))
+            append(
+                if (state.isInterExercise) {
+                    getString(R.string.rest_timer_finished_next_exercise_text)
+                } else {
+                    getString(R.string.rest_timer_finished_text)
+                },
+            )
             if (state.exerciseName.isNotBlank()) {
                 append(" • ")
                 append(state.exerciseName)
@@ -228,11 +236,19 @@ class RestTimerService : Service() {
 
     private fun buildOngoingNotification(state: RestTimerState): Notification {
         val timeText = formatClockTimer(state.remainingSeconds)
-        val title = getString(R.string.rest_timer_ongoing_title, timeText)
-        val subtitle = listOf(state.exerciseName, state.setInfo)
-            .filter { it.isNotBlank() }
-            .joinToString(" • ")
-            .ifBlank { getString(R.string.rest_timer_ongoing_fallback_text) }
+        val title = if (state.isInterExercise) {
+            getString(R.string.rest_timer_inter_exercise_ongoing_title, timeText)
+        } else {
+            getString(R.string.rest_timer_ongoing_title, timeText)
+        }
+        val subtitle = if (state.isInterExercise && state.exerciseName.isNotBlank()) {
+            getString(R.string.rest_timer_next_exercise_subtitle, state.exerciseName)
+        } else {
+            listOf(state.exerciseName, state.setInfo)
+                .filter { it.isNotBlank() }
+                .joinToString(" • ")
+                .ifBlank { getString(R.string.rest_timer_ongoing_fallback_text) }
+        }
 
         val addTimeIntent = PendingIntent.getService(
             this,
@@ -366,6 +382,7 @@ class RestTimerService : Service() {
         const val EXTRA_EXTRA_SECONDS = "extra_extra_seconds"
         const val EXTRA_EXERCISE_NAME = "extra_exercise_name"
         const val EXTRA_SET_INFO = "extra_set_info"
+        const val EXTRA_IS_INTER_EXERCISE = "extra_is_inter_exercise"
 
         private const val CHANNEL_TIMER_PROGRESS = "rest_timer_progress"
         private const val CHANNEL_TIMER_ALERT = "rest_timer_alert"

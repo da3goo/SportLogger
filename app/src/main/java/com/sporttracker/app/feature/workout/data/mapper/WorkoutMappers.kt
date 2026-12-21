@@ -29,6 +29,7 @@ fun WorkoutSessionWithDetails.toDomain(
     totalDurationSeconds = session.totalDurationSeconds,
     workoutDate = session.workoutDate,
     status = session.status.toDomain(),
+    note = session.note,
     exerciseLogs = exerciseLogs
         .sortedBy { it.exerciseLog.orderIndex }
         .map { logWithSets ->
@@ -57,6 +58,7 @@ fun WorkoutExerciseLogWithSets.toDomain(
     targetSets = exerciseLog.targetSetsSnapshot,
     targetDurationSeconds = exerciseLog.targetDurationSecondsSnapshot,
     restSeconds = exerciseLog.restSecondsSnapshot,
+    description = exerciseLog.description,
     suggestedWeightKg = suggestedWeightKg,
     suggestedReps = suggestedReps,
     suggestedDistanceKm = suggestedDistanceKm,

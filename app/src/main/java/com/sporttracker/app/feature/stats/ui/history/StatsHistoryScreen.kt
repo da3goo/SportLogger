@@ -1,6 +1,9 @@
 package com.sporttracker.app.feature.stats.ui.history
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,10 +41,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +62,9 @@ import com.sporttracker.app.core.ui.theme.AthleticGreen
 import com.sporttracker.app.core.ui.theme.EnergyAmber
 import com.sporttracker.app.core.ui.theme.TimerCyan
 import com.sporttracker.app.feature.stats.domain.model.WorkoutHistoryItem
+import com.sporttracker.app.feature.stats.ui.analytics.ExerciseChartMode
+import com.sporttracker.app.feature.stats.ui.analytics.ProgressChartMetric
+import com.sporttracker.app.feature.stats.ui.analytics.ProgressPeriodFilter
 import com.sporttracker.app.feature.stats.ui.formatStatsDateTime
 import java.time.LocalDate
 
@@ -72,6 +82,7 @@ fun StatsHistoryRoute(
         onSelectHistoryPeriod = viewModel::selectHistoryPeriod,
         onSelectProgramFilter = viewModel::selectProgramFilter,
         onSelectExercise = viewModel::selectExercise,
+        onSelectProgressMode = viewModel::selectProgressMode,
         onSelectProgressPeriod = viewModel::selectProgressPeriod,
         onSelectProgressMetric = viewModel::selectProgressMetric,
         onSelectChartPoint = viewModel::selectChartPoint,
@@ -89,9 +100,10 @@ fun StatsHistoryScreen(
     onSelectHistoryPeriod: (HistoryPeriodFilter) -> Unit = {},
     onSelectProgramFilter: (String?) -> Unit = {},
     onSelectExercise: (String) -> Unit = {},
+    onSelectProgressMode: (ExerciseChartMode) -> Unit = {},
     onSelectProgressPeriod: (ProgressPeriodFilter) -> Unit = {},
     onSelectProgressMetric: (ProgressChartMetric) -> Unit = {},
-    onSelectChartPoint: (Long?) -> Unit = {},
+    onSelectChartPoint: (String?) -> Unit = {},
     onPreviousMonth: () -> Unit = {},
     onNextMonth: () -> Unit = {},
     onSelectCalendarDate: (LocalDate) -> Unit = {},
@@ -105,6 +117,29 @@ fun StatsHistoryScreen(
             CircularProgressIndicator(color = AthleticGreen)
         }
         return
+    }
+
+    val tabs = StatsSubTab.entries
+    val pagerState = rememberPagerState(
+        initialPage = uiState.selectedTab.ordinal,
+        pageCount = { tabs.size },
+    )
+    val currentSelectedTab by rememberUpdatedState(uiState.selectedTab)
+
+    LaunchedEffect(uiState.selectedTab) {
+        val targetPage = uiState.selectedTab.ordinal
+        if (pagerState.currentPage != targetPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
+    }
+
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val tab = tabs[page]
+            if (tab != currentSelectedTab) {
+                onSelectTab(tab)
+            }
+        }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -134,13 +169,13 @@ fun StatsHistoryScreen(
             }
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                StatsSubTab.entries.forEachIndexed { index, tab ->
+                tabs.forEachIndexed { index, tab ->
                     SegmentedButton(
-                        selected = uiState.selectedTab == tab,
+                        selected = pagerState.currentPage == index,
                         onClick = { onSelectTab(tab) },
                         shape = SegmentedButtonDefaults.itemShape(
                             index = index,
-                            count = StatsSubTab.entries.size,
+                            count = tabs.size,
                         ),
                     ) {
                         Text(
@@ -153,30 +188,39 @@ fun StatsHistoryScreen(
             }
         }
 
-        when (uiState.selectedTab) {
-            StatsSubTab.HISTORY -> HistoryTabContent(
-                uiState = uiState,
-                onOpenDetail = onOpenDetail,
-                onSelectPeriod = onSelectHistoryPeriod,
-                onSelectProgram = onSelectProgramFilter,
-            )
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) { page ->
+            when (tabs[page]) {
+                StatsSubTab.HISTORY -> HistoryTabContent(
+                    uiState = uiState,
+                    onOpenDetail = onOpenDetail,
+                    onSelectPeriod = onSelectHistoryPeriod,
+                    onSelectProgram = onSelectProgramFilter,
+                )
 
-            StatsSubTab.PROGRESS -> StatsProgressTab(
-                uiState = uiState,
-                onSelectExercise = onSelectExercise,
-                onSelectPeriod = onSelectProgressPeriod,
-                onSelectMetric = onSelectProgressMetric,
-                onSelectChartPoint = onSelectChartPoint,
-                onOpenDetail = onOpenDetail,
-            )
+                StatsSubTab.PROGRESS -> StatsProgressTab(
+                    uiState = uiState,
+                    onSelectExercise = onSelectExercise,
+                    onSelectMode = onSelectProgressMode,
+                    onSelectPeriod = onSelectProgressPeriod,
+                    onSelectMetric = onSelectProgressMetric,
+                    onSelectChartPoint = onSelectChartPoint,
+                    onOpenDetail = onOpenDetail,
+                )
 
-            StatsSubTab.CALENDAR -> StatsCalendarTab(
-                uiState = uiState,
-                onPreviousMonth = onPreviousMonth,
-                onNextMonth = onNextMonth,
-                onSelectDate = onSelectCalendarDate,
-                onOpenDetail = onOpenDetail,
-            )
+                StatsSubTab.CALENDAR -> StatsCalendarTab(
+                    uiState = uiState,
+                    onPreviousMonth = onPreviousMonth,
+                    onNextMonth = onNextMonth,
+                    onSelectDate = onSelectCalendarDate,
+                    onOpenDetail = onOpenDetail,
+                )
+            }
         }
     }
 }
@@ -242,6 +286,7 @@ private fun HistoryTabContent(
                 WorkoutHistoryCard(
                     item = workout,
                     onClick = { onOpenDetail(workout.sessionId) },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -334,6 +379,7 @@ private fun HistorySummaryCard(summary: HistorySummary) {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -399,6 +445,7 @@ private fun EmptyStatsCard() {
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -434,13 +481,15 @@ private fun EmptyStatsCard() {
 internal fun WorkoutHistoryCard(
     item: WorkoutHistoryItem,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
@@ -476,6 +525,27 @@ internal fun WorkoutHistoryCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = AthleticGreen,
                     )
+                    if (!item.note.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(top = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = "Есть заметка",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = item.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,

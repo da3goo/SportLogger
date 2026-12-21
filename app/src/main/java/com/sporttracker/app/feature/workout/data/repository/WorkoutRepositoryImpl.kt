@@ -152,6 +152,7 @@ class WorkoutRepositoryImpl @Inject constructor(
                     targetSetsSnapshot = item.planExercise.targetSets,
                     targetDurationSecondsSnapshot = item.planExercise.targetDurationSeconds,
                     restSecondsSnapshot = item.planExercise.restSeconds,
+                    description = item.planExercise.description,
                 )
             }
             val insertedExerciseLogIds = workoutSessionDao.insertExerciseLogs(exerciseLogEntities)
@@ -250,6 +251,11 @@ class WorkoutRepositoryImpl @Inject constructor(
             totalDurationSeconds = durationSeconds,
             status = SessionStatus.CANCELLED,
         )
+    }
+
+    override suspend fun updateSessionNote(sessionId: Long, note: String?) {
+        val normalized = note?.trim()?.takeIf { it.isNotEmpty() }
+        workoutSessionDao.updateSessionNote(sessionId = sessionId, note = normalized)
     }
 
     override fun observeCompletedSessions(): Flow<List<WorkoutSession>> =

@@ -186,4 +186,7 @@ interface WorkoutSessionDao {
         totalDurationSeconds: Long,
         status: SessionStatus = SessionStatus.COMPLETED,
     )
+
+    @Query("UPDATE workout_sessions SET note = :note WHERE id = :sessionId")
+    suspend fun updateSessionNote(sessionId: Long, note: String?)
 }

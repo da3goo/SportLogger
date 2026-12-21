@@ -2,6 +2,29 @@ package com.sporttracker.app.feature.workout.ui.active
 
 import android.media.RingtoneManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,13 +38,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
@@ -45,13 +71,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -72,6 +107,8 @@ import com.sporttracker.app.core.ui.theme.OnTimerCyan
 import com.sporttracker.app.core.ui.theme.TimerCyan
 import com.sporttracker.app.feature.workout.domain.model.WorkoutExerciseLog
 import com.sporttracker.app.feature.workout.domain.model.WorkoutExerciseType
+import com.sporttracker.app.feature.workout.domain.usecase.ProgressionHint
+import com.sporttracker.app.feature.workout.domain.usecase.ProgressionHintTone
 import com.sporttracker.app.feature.workout.service.RestTimerState
 
 @Composable
@@ -83,6 +120,14 @@ fun ActiveWorkoutRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+    val view = LocalView.current
+
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose {
+            view.keepScreenOn = false
+        }
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -116,13 +161,15 @@ fun ActiveWorkoutRoute(
         onCompleteWeightSet = viewModel::completeWeightSet,
         onDecrementReps = viewModel::decrementReps,
         onIncrementReps = viewModel::incrementReps,
-        onRepsTextChanged = viewModel::onRepsTextChanged,
         onConfirmReps = viewModel::confirmReps,
         onDecrementDistance = viewModel::decrementDistance,
         onIncrementDistance = viewModel::incrementDistance,
         onDistanceTextChanged = viewModel::onDistanceTextChanged,
         onConfirmDistance = viewModel::confirmDistance,
         onStepBackToPreviousSet = viewModel::stepBackToPreviousSet,
+        onSkipExerciseClick = viewModel::requestSkipExerciseConfirmation,
+        onDismissSkipExerciseDialog = viewModel::dismissSkipExerciseConfirmation,
+        onConfirmSkipExercise = viewModel::confirmSkipExercise,
         onStartStopwatch = viewModel::startStopwatch,
         onStopStopwatch = viewModel::stopStopwatchAndCompleteSet,
         onAddRest15s = { viewModel.addRestSeconds(15) },
@@ -145,13 +192,15 @@ fun ActiveWorkoutScreen(
     onCompleteWeightSet: () -> Unit,
     onDecrementReps: () -> Unit,
     onIncrementReps: () -> Unit,
-    onRepsTextChanged: (String) -> Unit,
     onConfirmReps: () -> Unit,
     onDecrementDistance: () -> Unit,
     onIncrementDistance: () -> Unit,
     onDistanceTextChanged: (String) -> Unit,
     onConfirmDistance: () -> Unit,
     onStepBackToPreviousSet: () -> Unit,
+    onSkipExerciseClick: () -> Unit,
+    onDismissSkipExerciseDialog: () -> Unit,
+    onConfirmSkipExercise: () -> Unit,
     onStartStopwatch: () -> Unit,
     onStopStopwatch: () -> Unit,
     onAddRest15s: () -> Unit,
@@ -190,6 +239,40 @@ fun ActiveWorkoutScreen(
                     TextButton(onClick = onDismissExitDialog) {
                         Text("Продолжить")
                     }
+                }
+            },
+        )
+    }
+
+    if (uiState.showSkipExerciseDialog) {
+        val currentName = uiState.currentExercise?.name.orEmpty()
+        val isLastExercise = uiState.currentExerciseIndex + 1 >= uiState.totalExercises
+        AlertDialog(
+            onDismissRequest = onDismissSkipExerciseDialog,
+            title = { Text("Пропустить упражнение?") },
+            text = {
+                Text(
+                    if (isLastExercise) {
+                        "Оставшиеся подходы «$currentName» будут отмечены как пропущенные, и тренировка завершится."
+                    } else {
+                        "Оставшиеся подходы «$currentName» будут отмечены как пропущенные. Вы сразу перейдёте к следующему упражнению без отдыха."
+                    },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = onConfirmSkipExercise,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = EnergyAmber,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                ) {
+                    Text("Пропустить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissSkipExerciseDialog) {
+                    Text("Отмена")
                 }
             },
         )
@@ -269,11 +352,16 @@ fun ActiveWorkoutScreen(
         ) {
             // Top progress & exercise header
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val progress = if (uiState.totalExercises > 0) {
+                val targetProgress = if (uiState.totalExercises > 0) {
                     (uiState.currentExerciseIndex + 1).toFloat() / uiState.totalExercises.toFloat()
                 } else {
                     0f
                 }
+                val animatedProgress by animateFloatAsState(
+                    targetValue = targetProgress.coerceIn(0f, 1f),
+                    animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    label = "workoutProgress",
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -298,10 +386,11 @@ fun ActiveWorkoutScreen(
                     }
                 }
                 LinearProgressIndicator(
-                    progress = { progress },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp),
+                        .height(6.dp)
+                        .clip(CircleShape),
                     color = AthleticGreen,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 )
@@ -312,101 +401,219 @@ fun ActiveWorkoutScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     fontWeight = FontWeight.Bold,
                 )
+                val description = exercise.description?.trim().orEmpty()
+                AnimatedVisibility(
+                    visible = description.isNotEmpty(),
+                    enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+                ) {
+                    ExerciseDescriptionCard(
+                        exerciseKey = exercise.id,
+                        description = description,
+                    )
+                }
             }
 
             // Center interactive block: Reps/Distance input (with compact rest above) vs Rest vs Weight/Timer/Distance
-            if (uiState.isAwaitingRepsInput) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (uiState.isResting) {
-                        CompactRestTimerBar(
+            // Using a stable enum key prevents text input / focus resets when digits change.
+            val haptic = LocalHapticFeedback.current
+            val centerMode = when {
+                uiState.isAwaitingRepsInput -> ActiveCenterMode.REPS_INPUT
+                uiState.isAwaitingDistanceInput -> ActiveCenterMode.DISTANCE_INPUT
+                uiState.isResting -> ActiveCenterMode.REST
+                else -> when (exercise.exerciseType) {
+                    WorkoutExerciseType.WEIGHT_REPS -> ActiveCenterMode.WEIGHT_ACTIVE
+                    WorkoutExerciseType.TIMER -> ActiveCenterMode.TIMER_ACTIVE
+                    WorkoutExerciseType.DISTANCE -> ActiveCenterMode.DISTANCE_ACTIVE
+                }
+            }
+            AnimatedContent(
+                targetState = centerMode,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                        slideInVertically(
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            initialOffsetY = { it / 14 },
+                        )) togetherWith (
+                        fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(
+                                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                targetOffsetY = { -it / 16 },
+                            )
+                        )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing)),
+                label = "activeCenterMode",
+            ) { mode ->
+                when (mode) {
+                    ActiveCenterMode.REPS_INPUT -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AnimatedVisibility(
+                                visible = uiState.isResting,
+                                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                                exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+                            ) {
+                                CompactRestTimerBar(
+                                    restState = uiState.restTimerState,
+                                    onAdd15s = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onAddRest15s()
+                                    },
+                                    onSkipRest = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSkipRest()
+                                    },
+                                )
+                            }
+                            RepsInputBlock(
+                                repsText = uiState.repsText,
+                                suggestedReps = exercise.suggestedReps,
+                                onDecrementReps = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDecrementReps()
+                                },
+                                onIncrementReps = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onIncrementReps()
+                                },
+                                onConfirmReps = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onConfirmReps()
+                                },
+                                isBusy = uiState.isFinishing,
+                            )
+                        }
+                    }
+
+                    ActiveCenterMode.DISTANCE_INPUT -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AnimatedVisibility(
+                                visible = uiState.isResting,
+                                enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+                                exit = fadeOut(tween(160)) + shrinkVertically(tween(200)),
+                            ) {
+                                CompactRestTimerBar(
+                                    restState = uiState.restTimerState,
+                                    onAdd15s = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onAddRest15s()
+                                    },
+                                    onSkipRest = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSkipRest()
+                                    },
+                                )
+                            }
+                            DistanceInputBlock(
+                                distanceText = uiState.distanceText,
+                                suggestedDistanceKm = exercise.suggestedDistanceKm,
+                                onDecrementDistance = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onDecrementDistance()
+                                },
+                                onIncrementDistance = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onIncrementDistance()
+                                },
+                                onDistanceTextChanged = onDistanceTextChanged,
+                                onConfirmDistance = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onConfirmDistance()
+                                },
+                                isBusy = uiState.isFinishing,
+                            )
+                        }
+                    }
+
+                    ActiveCenterMode.REST -> {
+                        RestTimerBlock(
                             restState = uiState.restTimerState,
-                            onAdd15s = onAddRest15s,
-                            onSkipRest = onSkipRest,
+                            onAdd15s = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onAddRest15s()
+                            },
+                            onSkipRest = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSkipRest()
+                            },
                         )
                     }
-                    RepsInputBlock(
-                        repsText = uiState.repsText,
-                        suggestedReps = exercise.suggestedReps,
-                        onDecrementReps = onDecrementReps,
-                        onIncrementReps = onIncrementReps,
-                        onRepsTextChanged = onRepsTextChanged,
-                        onConfirmReps = onConfirmReps,
-                        isBusy = uiState.isFinishing,
-                    )
-                }
-            } else if (uiState.isAwaitingDistanceInput) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (uiState.isResting) {
-                        CompactRestTimerBar(
-                            restState = uiState.restTimerState,
-                            onAdd15s = onAddRest15s,
-                            onSkipRest = onSkipRest,
-                        )
-                    }
-                    DistanceInputBlock(
-                        distanceText = uiState.distanceText,
-                        suggestedDistanceKm = exercise.suggestedDistanceKm,
-                        onDecrementDistance = onDecrementDistance,
-                        onIncrementDistance = onIncrementDistance,
-                        onDistanceTextChanged = onDistanceTextChanged,
-                        onConfirmDistance = onConfirmDistance,
-                        isBusy = uiState.isFinishing,
-                    )
-                }
-            } else if (uiState.isResting) {
-                RestTimerBlock(
-                    restState = uiState.restTimerState,
-                    onAdd15s = onAddRest15s,
-                    onSkipRest = onSkipRest,
-                )
-            } else {
-                when (exercise.exerciseType) {
-                    WorkoutExerciseType.WEIGHT_REPS -> {
+
+                    ActiveCenterMode.WEIGHT_ACTIVE -> {
                         WeightExerciseBlock(
                             weightText = uiState.weightText,
                             suggestedWeightKg = exercise.suggestedWeightKg,
                             suggestedReps = exercise.suggestedReps,
-                            onDecrementWeight = onDecrementWeight,
-                            onIncrementWeight = onIncrementWeight,
+                            progressionHint = uiState.currentProgressionHint,
+                            onDecrementWeight = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onDecrementWeight()
+                            },
+                            onIncrementWeight = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onIncrementWeight()
+                            },
                             onWeightTextChanged = onWeightTextChanged,
-                            onSetZeroWeight = onSetZeroWeight,
-                            onCompleteSet = onCompleteWeightSet,
+                            onSetZeroWeight = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSetZeroWeight()
+                            },
+                            onCompleteSet = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCompleteWeightSet()
+                            },
                             isBusy = uiState.isFinishing,
                         )
                     }
 
-                    WorkoutExerciseType.TIMER -> {
+                    ActiveCenterMode.TIMER_ACTIVE -> {
                         TimerExerciseBlock(
                             exercise = exercise,
+                            progressionHint = uiState.currentProgressionHint,
                             isRunning = uiState.isStopwatchRunning,
                             elapsedSeconds = uiState.stopwatchElapsedSeconds,
                             targetReached = uiState.targetDurationReached,
-                            onStart = onStartStopwatch,
-                            onStop = onStopStopwatch,
+                            onStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onStartStopwatch()
+                            },
+                            onStop = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onStopStopwatch()
+                            },
                             isBusy = uiState.isFinishing,
                         )
                     }
 
-                    WorkoutExerciseType.DISTANCE -> {
+                    ActiveCenterMode.DISTANCE_ACTIVE -> {
                         DistanceExerciseBlock(
                             exercise = exercise,
+                            progressionHint = uiState.currentProgressionHint,
                             isRunning = uiState.isStopwatchRunning,
                             elapsedSeconds = uiState.stopwatchElapsedSeconds,
-                            onStart = onStartStopwatch,
-                            onStop = onStopStopwatch,
+                            onStart = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onStartStopwatch()
+                            },
+                            onStop = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onStopStopwatch()
+                            },
                             isBusy = uiState.isFinishing,
                         )
                     }
                 }
             }
 
-            // Bottom subtle hint & optional rollback to previous set
+            // Bottom subtle hint & optional rollback / skip exercise
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -414,17 +621,51 @@ fun ActiveWorkoutScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (uiState.canStepBack) {
-                    TextButton(onClick = onStepBackToPreviousSet) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (uiState.canStepBack) {
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onStepBackToPreviousSet()
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "К прошлому подходу",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = onSkipExerciseClick,
+                        enabled = !uiState.isFinishing,
+                    ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Undo,
+                            imageVector = Icons.Rounded.SkipNext,
                             contentDescription = null,
+                            tint = EnergyAmber,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "К прошлому подходу",
+                            text = "Пропустить упражнение",
                             style = MaterialTheme.typography.labelLarge,
+                            color = EnergyAmber,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -444,11 +685,119 @@ fun ActiveWorkoutScreen(
     }
 }
 
+private enum class ActiveCenterMode {
+    REPS_INPUT,
+    DISTANCE_INPUT,
+    REST,
+    WEIGHT_ACTIVE,
+    TIMER_ACTIVE,
+    DISTANCE_ACTIVE,
+}
+
+@Composable
+private fun LivePulsingDot(
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "liveDotPulse")
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "liveDotAlpha",
+    )
+    val scale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.72f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "liveDotScale",
+    )
+    Box(
+        modifier = modifier
+            .size(10.dp)
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+private fun ExerciseDescriptionCard(
+    exerciseKey: Long,
+    description: String,
+) {
+    var expanded by remember(exerciseKey) { mutableStateOf(false) }
+    var hasOverflow by remember(exerciseKey, description) { mutableStateOf(false) }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing))
+            .clickable(enabled = hasOverflow || expanded) { expanded = !expanded },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = TimerCyan,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { result ->
+                        if (!expanded && result.hasVisualOverflow) {
+                            hasOverflow = true
+                        }
+                    },
+                )
+                if (hasOverflow || expanded) {
+                    Text(
+                        text = if (expanded) "Свернуть" else "Подробнее",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TimerCyan,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WeightExerciseBlock(
     weightText: String,
     suggestedWeightKg: Double?,
     suggestedReps: Int?,
+    progressionHint: ProgressionHint?,
     onDecrementWeight: () -> Unit,
     onIncrementWeight: () -> Unit,
     onWeightTextChanged: (String) -> Unit,
@@ -465,6 +814,7 @@ private fun WeightExerciseBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -536,6 +886,9 @@ private fun WeightExerciseBlock(
                         textAlign = TextAlign.Center,
                     )
                 }
+                if (progressionHint != null) {
+                    ProgressionHintChip(hint = progressionHint)
+                }
             }
         }
 
@@ -568,6 +921,7 @@ private fun WeightExerciseBlock(
 @Composable
 private fun TimerExerciseBlock(
     exercise: WorkoutExerciseLog,
+    progressionHint: ProgressionHint?,
     isRunning: Boolean,
     elapsedSeconds: Int,
     targetReached: Boolean,
@@ -590,6 +944,7 @@ private fun TimerExerciseBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -599,20 +954,30 @@ private fun TimerExerciseBlock(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = when {
-                        targetReached -> "Цель достигнута!"
-                        isRunning -> "Выполнение..."
-                        else -> "Подготовьтесь"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = when {
-                        targetReached -> AthleticGreen
-                        isRunning -> TimerCyan
-                        else -> EnergyAmber
-                    },
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isRunning) {
+                        LivePulsingDot(
+                            color = if (targetReached) AthleticGreen else TimerCyan,
+                        )
+                    }
+                    Text(
+                        text = when {
+                            targetReached -> "Цель достигнута!"
+                            isRunning -> "Выполнение..."
+                            else -> "Подготовьтесь"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = when {
+                            targetReached -> AthleticGreen
+                            isRunning -> TimerCyan
+                            else -> EnergyAmber
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
 
                 Text(
                     text = formatClockTimer(elapsedSeconds),
@@ -627,6 +992,9 @@ private fun TimerExerciseBlock(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (progressionHint != null) {
+                    ProgressionHintChip(hint = progressionHint)
                 }
             }
         }
@@ -689,16 +1057,31 @@ private fun CompactRestTimerBar(
     onAdd15s: () -> Unit,
     onSkipRest: () -> Unit,
 ) {
-    val progress = if (restState.totalSeconds > 0) {
+    val rawProgress = if (restState.totalSeconds > 0) {
         restState.remainingSeconds.toFloat() / restState.totalSeconds.toFloat()
     } else {
         0f
     }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "compactRestProgress",
+    )
+    val accentColor by animateColorAsState(
+        targetValue = when {
+            restState.remainingSeconds <= 3 -> AthleticGreen
+            restState.remainingSeconds <= 10 -> EnergyAmber
+            else -> TimerCyan
+        },
+        animationSpec = tween(durationMillis = 280),
+        label = "compactRestColor",
+    )
 
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -717,15 +1100,17 @@ private fun CompactRestTimerBar(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = "Отдых",
+                        text = if (restState.isInterExercise) "Отдых между упр." else "Отдых",
                         style = MaterialTheme.typography.labelLarge,
-                        color = TimerCyan,
+                        color = accentColor,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = formatClockTimer(restState.remainingSeconds),
                         style = MaterialTheme.typography.titleLarge,
-                        color = TimerCyan,
+                        color = accentColor,
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -762,13 +1147,23 @@ private fun CompactRestTimerBar(
                 }
             }
             LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp),
-                color = TimerCyan,
+                    .height(4.dp)
+                    .clip(CircleShape),
+                color = accentColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainer,
             )
+            if (restState.isInterExercise && restState.exerciseName.isNotBlank()) {
+                Text(
+                    text = "Далее: ${restState.exerciseName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -779,7 +1174,6 @@ private fun RepsInputBlock(
     suggestedReps: Int?,
     onDecrementReps: () -> Unit,
     onIncrementReps: () -> Unit,
-    onRepsTextChanged: (String) -> Unit,
     onConfirmReps: () -> Unit,
     isBusy: Boolean,
 ) {
@@ -792,6 +1186,7 @@ private fun RepsInputBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -821,15 +1216,6 @@ private fun RepsInputBlock(
                     onDecrement = onDecrementReps,
                     onIncrement = onIncrementReps,
                     decrementEnabled = (repsText.toIntOrNull() ?: 1) > 1,
-                )
-
-                OutlinedTextField(
-                    value = repsText,
-                    onValueChange = onRepsTextChanged,
-                    label = { Text("Количество повторений") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
                 )
 
                 if (suggestedReps != null) {
@@ -871,6 +1257,7 @@ private fun RepsInputBlock(
 @Composable
 private fun DistanceExerciseBlock(
     exercise: WorkoutExerciseLog,
+    progressionHint: ProgressionHint?,
     isRunning: Boolean,
     elapsedSeconds: Int,
     onStart: () -> Unit,
@@ -886,6 +1273,7 @@ private fun DistanceExerciseBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -895,12 +1283,20 @@ private fun DistanceExerciseBlock(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = if (isRunning) "В пути" else "Подготовьтесь",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (isRunning) TimerCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isRunning) {
+                        LivePulsingDot(color = TimerCyan)
+                    }
+                    Text(
+                        text = if (isRunning) "В пути" else "Подготовьтесь",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isRunning) TimerCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
 
                 Text(
                     text = formatClockTimer(elapsedSeconds),
@@ -917,6 +1313,9 @@ private fun DistanceExerciseBlock(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+                }
+                if (progressionHint != null) {
+                    ProgressionHintChip(hint = progressionHint)
                 }
             }
         }
@@ -992,6 +1391,7 @@ private fun DistanceInputBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -1074,11 +1474,26 @@ private fun RestTimerBlock(
     onAdd15s: () -> Unit,
     onSkipRest: () -> Unit,
 ) {
-    val progress = if (restState.totalSeconds > 0) {
+    val rawProgress = if (restState.totalSeconds > 0) {
         restState.remainingSeconds.toFloat() / restState.totalSeconds.toFloat()
     } else {
         0f
     }
+    val animatedProgress by animateFloatAsState(
+        targetValue = rawProgress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "restRingProgress",
+    )
+    val accentColor by animateColorAsState(
+        targetValue = when {
+            restState.remainingSeconds <= 3 -> AthleticGreen
+            restState.remainingSeconds <= 10 -> EnergyAmber
+            else -> TimerCyan
+        },
+        animationSpec = tween(durationMillis = 280),
+        label = "restRingColor",
+    )
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1089,34 +1504,71 @@ private fun RestTimerBlock(
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 28.dp, horizontal = 20.dp),
+                    .padding(vertical = 24.dp, horizontal = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Отдых",
+                    text = if (restState.isInterExercise) {
+                        "Отдых между упражнениями"
+                    } else {
+                        "Отдых"
+                    },
                     style = MaterialTheme.typography.titleLarge,
-                    color = TimerCyan,
+                    color = accentColor,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
-                Text(
-                    text = formatClockTimer(restState.remainingSeconds),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = TimerCyan,
-                )
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp),
-                    color = TimerCyan,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                )
+                if (restState.isInterExercise && restState.exerciseName.isNotBlank()) {
+                    Text(
+                        text = "Далее: ${restState.exerciseName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(196.dp),
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokeWidth = 10.dp.toPx()
+                        drawArc(
+                            color = trackColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            color = accentColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * animatedProgress,
+                            useCenter = false,
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = formatClockTimer(restState.remainingSeconds),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = accentColor,
+                        )
+                        if (restState.totalSeconds > 0) {
+                            Text(
+                                text = "из ${formatClockTimer(restState.totalSeconds)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1167,6 +1619,44 @@ private fun RestTimerBlock(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ProgressionHintChip(
+    hint: ProgressionHint,
+    modifier: Modifier = Modifier,
+) {
+    val accent = when (hint.tone) {
+        ProgressionHintTone.STEP_UP -> AthleticGreen
+        ProgressionHintTone.TARGET -> TimerCyan
+    }
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = hint.text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

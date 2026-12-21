@@ -3,6 +3,7 @@ package com.sporttracker.app.feature.settings.ui
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sporttracker.app.feature.settings.data.preferences.TimerPreferences
 import com.sporttracker.app.feature.settings.data.preferences.TimerPreferencesRepository
 import com.sporttracker.app.feature.settings.data.storage.BackupTransferHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -23,6 +24,7 @@ data class SettingsUiState(
     val timerSoundEnabled: Boolean = true,
     val timerVibrationEnabled: Boolean = true,
     val floatingTimerEnabled: Boolean = false,
+    val interExerciseRestSeconds: Int = TimerPreferences.DEFAULT_INTER_EXERCISE_REST_SECONDS,
 )
 
 sealed interface SettingsEffect {
@@ -53,6 +55,7 @@ class SettingsViewModel @Inject constructor(
             timerSoundEnabled = timerPrefs.soundEnabled,
             timerVibrationEnabled = timerPrefs.vibrationEnabled,
             floatingTimerEnabled = timerPrefs.floatingTimerEnabled,
+            interExerciseRestSeconds = timerPrefs.interExerciseRestSeconds,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -75,6 +78,12 @@ class SettingsViewModel @Inject constructor(
     fun setFloatingTimerEnabled(enabled: Boolean) {
         viewModelScope.launch {
             timerPreferencesRepository.setFloatingTimerEnabled(enabled)
+        }
+    }
+
+    fun setInterExerciseRestSeconds(seconds: Int) {
+        viewModelScope.launch {
+            timerPreferencesRepository.setInterExerciseRestSeconds(seconds)
         }
     }
 

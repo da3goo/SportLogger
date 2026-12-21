@@ -56,6 +56,7 @@ fun PlanExerciseWithDefinition.toDomain(): PlanExercise = PlanExercise(
     exerciseType = planExercise.exerciseType.toDomain(),
     targetDurationSeconds = planExercise.targetDurationSeconds,
     restSeconds = planExercise.restSeconds,
+    description = planExercise.description,
 )
 
 fun ScheduleType.toDomain(): ProgramScheduleType = when (this) {

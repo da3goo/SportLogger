@@ -1,5 +1,11 @@
 package com.sporttracker.app.feature.programs.ui.detail
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,10 +82,12 @@ import com.sporttracker.app.feature.programs.domain.model.Program
 import com.sporttracker.app.feature.programs.domain.model.ProgramDurationUnit
 import com.sporttracker.app.feature.programs.domain.model.ProgramExerciseType
 import com.sporttracker.app.feature.programs.domain.model.WorkoutPlan
+import com.sporttracker.app.feature.programs.ui.components.ProgramDurationProgressBar
 
 @Composable
 fun ProgramDetailRoute(
     onNavigateBack: () -> Unit,
+    onOpenExerciseDetail: (Long, Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ProgramDetailViewModel = hiltViewModel(),
 ) {
@@ -104,6 +112,7 @@ fun ProgramDetailRoute(
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onNavigateBack = onNavigateBack,
+        onOpenExerciseDetail = onOpenExerciseDetail,
         onSelectPlan = viewModel::selectPlan,
         onOpenAddExercise = viewModel::openAddExercise,
         onOpenEditExercise = viewModel::openEditExercise,
@@ -126,11 +135,12 @@ fun ProgramDetailScreen(
     uiState: ProgramDetailUiState,
     snackbarHostState: SnackbarHostState,
     onNavigateBack: () -> Unit,
+    onOpenExerciseDetail: (Long, Long) -> Unit,
     onSelectPlan: (Int) -> Unit,
     onOpenAddExercise: () -> Unit,
     onOpenEditExercise: (PlanExercise) -> Unit,
     onCloseExerciseSheet: () -> Unit,
-    onSaveExercise: (Long, String, Int, ProgramExerciseType, Int?, Int) -> Unit,
+    onSaveExercise: (Long, String, Int, ProgramExerciseType, Int?, Int, String?) -> Unit,
     onDeleteExercise: (Long, Long) -> Unit,
     onMoveExercise: (Long, Int, Int) -> Unit,
     onSetActiveProgram: () -> Unit,
@@ -288,6 +298,21 @@ fun ProgramDetailScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            if (program.durationUnit != ProgramDurationUnit.UNSPECIFIED) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    ProgramDurationProgressBar(
+                        program = program,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
             if (program.plans.size > 1) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     program.plans.forEachIndexed { index, plan ->
@@ -309,34 +334,47 @@ fun ProgramDetailScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            if (selectedPlan != null) {
-                val exercises = selectedPlan.exercises
-                if (exercises.isEmpty()) {
-                    EmptyPlanExercisesCard(
-                        planName = selectedPlan.name,
-                        canAdd = !program.isArchived,
-                        onAddClick = onOpenAddExercise,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        itemsIndexed(
-                            items = exercises,
-                            key = { _, ex -> ex.id },
-                        ) { index, exercise ->
-                            PlanExerciseCard(
-                                index = index,
-                                totalCount = exercises.size,
-                                exercise = exercise,
-                                editable = !program.isArchived,
-                                onEdit = { onOpenEditExercise(exercise) },
-                                onMoveUp = { onMoveExercise(selectedPlan.id, index, index - 1) },
-                                onMoveDown = { onMoveExercise(selectedPlan.id, index, index + 1) },
-                                onRequestDelete = { exerciseToDelete = exercise },
-                            )
+            AnimatedContent(
+                targetState = selectedPlan,
+                contentKey = { it?.id },
+                transitionSpec = {
+                    fadeIn(tween(200, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(150, easing = FastOutSlowInEasing))
+                },
+                modifier = Modifier.weight(1f),
+                label = "planDetailContent",
+            ) { plan ->
+                if (plan != null) {
+                    val exercises = plan.exercises
+                    if (exercises.isEmpty()) {
+                        EmptyPlanExercisesCard(
+                            planName = plan.name,
+                            canAdd = !program.isArchived,
+                            onAddClick = onOpenAddExercise,
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            itemsIndexed(
+                                items = exercises,
+                                key = { _, ex -> ex.id },
+                            ) { index, exercise ->
+                                PlanExerciseCard(
+                                    index = index,
+                                    totalCount = exercises.size,
+                                    exercise = exercise,
+                                    editable = !program.isArchived,
+                                    onOpenDetail = { onOpenExerciseDetail(program.id, exercise.id) },
+                                    onEdit = { onOpenEditExercise(exercise) },
+                                    onMoveUp = { onMoveExercise(plan.id, index, index - 1) },
+                                    onMoveDown = { onMoveExercise(plan.id, index, index + 1) },
+                                    onRequestDelete = { exerciseToDelete = exercise },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
                 }
@@ -349,8 +387,8 @@ fun ProgramDetailScreen(
             initialExercise = uiState.editingExercise,
             knownExerciseNames = uiState.knownExerciseNames,
             onDismiss = onCloseExerciseSheet,
-            onSave = { name, sets, type, duration, rest ->
-                onSaveExercise(selectedPlan.id, name, sets, type, duration, rest)
+            onSave = { name, sets, type, duration, rest, description ->
+                onSaveExercise(selectedPlan.id, name, sets, type, duration, rest, description)
             },
         )
     }
@@ -410,6 +448,7 @@ private fun EmptyPlanExercisesCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp),
@@ -451,17 +490,19 @@ private fun PlanExerciseCard(
     totalCount: Int,
     exercise: PlanExercise,
     editable: Boolean,
+    onOpenDetail: () -> Unit,
     onEdit: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onRequestDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        onClick = { if (editable) onEdit() },
+        onClick = onOpenDetail,
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(

@@ -40,4 +40,5 @@ data class WorkoutSessionEntity(
     val totalDurationSeconds: Long = 0L,
     val workoutDate: String,
     val status: SessionStatus = SessionStatus.IN_PROGRESS,
+    val note: String? = null,
 )

@@ -63,6 +63,7 @@ data class PlanExerciseBackupDto(
     val exerciseType: ExerciseType,
     val targetDurationSeconds: Int? = null,
     val restSeconds: Int,
+    val description: String? = null,
 )
 
 @Serializable
@@ -76,6 +77,7 @@ data class WorkoutSessionBackupDto(
     val totalDurationSeconds: Long = 0L,
     val workoutDate: String,
     val status: SessionStatus,
+    val note: String? = null,
     val exerciseLogs: List<WorkoutExerciseLogBackupDto>,
 )
 
@@ -88,6 +90,7 @@ data class WorkoutExerciseLogBackupDto(
     val targetSetsSnapshot: Int,
     val targetDurationSecondsSnapshot: Int? = null,
     val restSecondsSnapshot: Int,
+    val description: String? = null,
     val sets: List<WorkoutSetLogBackupDto>,
 )
 

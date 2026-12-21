@@ -46,6 +46,7 @@ data class WorkoutHistoryItem(
     val completedSetsCount: Int,
     val totalSetsCount: Int,
     val totalVolumeKg: Double,
+    val note: String? = null,
 )
 
 data class WorkoutHistoryDetail(
@@ -61,6 +62,7 @@ data class WorkoutHistoryDetail(
     val completedSetsCount: Int,
     val totalSetsCount: Int,
     val totalVolumeKg: Double,
+    val note: String? = null,
     val exercises: List<StatsExerciseDetail>,
 )
 

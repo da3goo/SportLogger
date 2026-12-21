@@ -23,6 +23,7 @@ class RestTimerController @Inject constructor(
         durationSeconds: Int,
         exerciseName: String = "",
         setInfo: String = "",
+        isInterExercise: Boolean = false,
     ) {
         if (durationSeconds <= 0) {
             skipTimer()
@@ -33,6 +34,7 @@ class RestTimerController @Inject constructor(
             putExtra(RestTimerService.EXTRA_DURATION_SECONDS, durationSeconds)
             putExtra(RestTimerService.EXTRA_EXERCISE_NAME, exerciseName)
             putExtra(RestTimerService.EXTRA_SET_INFO, setInfo)
+            putExtra(RestTimerService.EXTRA_IS_INTER_EXERCISE, isInterExercise)
         }
         try {
             ContextCompat.startForegroundService(context, intent)
@@ -42,6 +44,7 @@ class RestTimerController @Inject constructor(
                 elapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 exerciseName = exerciseName,
                 setInfo = setInfo,
+                isInterExercise = isInterExercise,
             )
         } catch (_: IllegalStateException) {
             stateHolder.start(
@@ -49,6 +52,7 @@ class RestTimerController @Inject constructor(
                 elapsedRealtimeMs = SystemClock.elapsedRealtime(),
                 exerciseName = exerciseName,
                 setInfo = setInfo,
+                isInterExercise = isInterExercise,
             )
         }
     }

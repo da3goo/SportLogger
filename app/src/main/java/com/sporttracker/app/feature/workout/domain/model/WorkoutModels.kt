@@ -37,6 +37,7 @@ data class WorkoutExerciseLog(
     val targetSets: Int,
     val targetDurationSeconds: Int?,
     val restSeconds: Int,
+    val description: String? = null,
     val suggestedWeightKg: Double? = null,
     val suggestedReps: Int? = null,
     val suggestedDistanceKm: Float? = null,
@@ -55,6 +56,7 @@ data class WorkoutSession(
     val totalDurationSeconds: Long,
     val workoutDate: String,
     val status: WorkoutSessionStatus,
+    val note: String? = null,
     val exerciseLogs: List<WorkoutExerciseLog>,
 )
 

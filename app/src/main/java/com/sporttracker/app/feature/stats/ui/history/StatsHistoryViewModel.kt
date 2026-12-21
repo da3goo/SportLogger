@@ -7,6 +7,11 @@ import com.sporttracker.app.feature.stats.domain.model.StatsExerciseProgress
 import com.sporttracker.app.feature.stats.domain.model.StatsExerciseType
 import com.sporttracker.app.feature.stats.domain.model.WorkoutHistoryItem
 import com.sporttracker.app.feature.stats.domain.repository.StatsRepository
+import com.sporttracker.app.feature.stats.ui.analytics.ExerciseChartMode
+import com.sporttracker.app.feature.stats.ui.analytics.ProgressChartMetric
+import com.sporttracker.app.feature.stats.ui.analytics.ProgressPeriodFilter
+import com.sporttracker.app.feature.stats.ui.analytics.availableMetricsForType
+import com.sporttracker.app.feature.stats.ui.analytics.defaultMetricForType
 import com.sporttracker.app.feature.stats.ui.parseWorkoutLocalDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,20 +36,6 @@ enum class HistoryPeriodFilter(val label: String) {
     MONTH("Месяц"),
 }
 
-enum class ProgressPeriodFilter(val label: String) {
-    WEEK("Неделя"),
-    MONTH("Месяц"),
-    THREE_MONTHS("3 мес"),
-    ALL("Всё время"),
-}
-
-enum class ProgressChartMetric(val label: String) {
-    MAX_WEIGHT("Макс. вес"),
-    VOLUME("Объём (тоннаж)"),
-    DISTANCE("Дистанция (км)"),
-    DURATION("Время"),
-}
-
 data class HistorySummary(
     val workoutsCount: Int = 0,
     val totalDurationSeconds: Long = 0L,
@@ -64,9 +55,10 @@ data class StatsHistoryUiState(
     // Progress
     val exercisesProgress: List<StatsExerciseProgress> = emptyList(),
     val selectedExerciseKey: String? = null,
+    val progressMode: ExerciseChartMode = ExerciseChartMode.BY_WEEK,
     val progressPeriod: ProgressPeriodFilter = ProgressPeriodFilter.ALL,
     val progressMetric: ProgressChartMetric = ProgressChartMetric.MAX_WEIGHT,
-    val selectedChartPointSessionId: Long? = null,
+    val selectedChartPointId: String? = null,
     // Calendar
     val displayedMonth: YearMonth = YearMonth.now(),
     val selectedCalendarDate: LocalDate = LocalDate.now(),
@@ -84,9 +76,10 @@ private data class StatsFilterState(
     val historyPeriod: HistoryPeriodFilter = HistoryPeriodFilter.ALL,
     val selectedProgramFilter: String? = null,
     val selectedExerciseKey: String? = null,
+    val progressMode: ExerciseChartMode = ExerciseChartMode.BY_WEEK,
     val progressPeriod: ProgressPeriodFilter = ProgressPeriodFilter.ALL,
     val progressMetric: ProgressChartMetric? = null,
-    val selectedChartPointSessionId: Long? = null,
+    val selectedChartPointId: String? = null,
     val displayedMonth: YearMonth = YearMonth.now(),
     val selectedCalendarDate: LocalDate = LocalDate.now(),
 )
@@ -159,9 +152,10 @@ class StatsHistoryViewModel @Inject constructor(
             historySummary = summary,
             exercisesProgress = progressList,
             selectedExerciseKey = selectedExercise?.key,
+            progressMode = filters.progressMode,
             progressPeriod = filters.progressPeriod,
             progressMetric = resolvedMetric,
-            selectedChartPointSessionId = filters.selectedChartPointSessionId,
+            selectedChartPointId = filters.selectedChartPointId,
             displayedMonth = filters.displayedMonth,
             selectedCalendarDate = filters.selectedCalendarDate,
             workoutsByDate = workoutsByDate,
@@ -191,27 +185,33 @@ class StatsHistoryViewModel @Inject constructor(
             it.copy(
                 selectedExerciseKey = key,
                 progressMetric = null,
-                selectedChartPointSessionId = null,
+                selectedChartPointId = null,
             )
+        }
+    }
+
+    fun selectProgressMode(mode: ExerciseChartMode) {
+        filterState.update {
+            it.copy(progressMode = mode, selectedChartPointId = null)
         }
     }
 
     fun selectProgressPeriod(period: ProgressPeriodFilter) {
         filterState.update {
-            it.copy(progressPeriod = period, selectedChartPointSessionId = null)
+            it.copy(progressPeriod = period, selectedChartPointId = null)
         }
     }
 
     fun selectProgressMetric(metric: ProgressChartMetric) {
         filterState.update {
-            it.copy(progressMetric = metric, selectedChartPointSessionId = null)
+            it.copy(progressMetric = metric, selectedChartPointId = null)
         }
     }
 
-    fun selectChartPoint(sessionId: Long?) {
+    fun selectChartPoint(pointId: String?) {
         filterState.update {
-            val next = if (it.selectedChartPointSessionId == sessionId) null else sessionId
-            it.copy(selectedChartPointSessionId = next)
+            val next = if (it.selectedChartPointId == pointId) null else pointId
+            it.copy(selectedChartPointId = next)
         }
     }
 
@@ -236,18 +236,14 @@ class StatsHistoryViewModel @Inject constructor(
 private fun resolveMetricForExercise(
     exerciseType: StatsExerciseType?,
     requested: ProgressChartMetric?,
-): ProgressChartMetric = when (exerciseType) {
-    StatsExerciseType.WEIGHT_REPS, null -> when (requested) {
-        ProgressChartMetric.MAX_WEIGHT, ProgressChartMetric.VOLUME -> requested
-        else -> ProgressChartMetric.MAX_WEIGHT
+): ProgressChartMetric {
+    if (exerciseType == null) return requested ?: ProgressChartMetric.MAX_WEIGHT
+    val available = availableMetricsForType(exerciseType)
+    return if (requested != null && requested in available) {
+        requested
+    } else {
+        defaultMetricForType(exerciseType)
     }
-
-    StatsExerciseType.DISTANCE -> when (requested) {
-        ProgressChartMetric.DISTANCE, ProgressChartMetric.DURATION -> requested
-        else -> ProgressChartMetric.DISTANCE
-    }
-
-    StatsExerciseType.TIMER -> ProgressChartMetric.DURATION
 }
 
 internal fun computeStreakDays(

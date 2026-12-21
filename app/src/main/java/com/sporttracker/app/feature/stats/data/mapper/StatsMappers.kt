@@ -30,6 +30,7 @@ fun WorkoutSessionWithDetails.toHistoryItem(): WorkoutHistoryItem {
         completedSetsCount = completedSets,
         totalSetsCount = totalSets,
         totalVolumeKg = totalVolume,
+        note = session.note,
     )
 }
 
@@ -56,6 +57,7 @@ fun WorkoutSessionWithDetails.toHistoryDetail(): WorkoutHistoryDetail {
         completedSetsCount = completedSets,
         totalSetsCount = totalSets,
         totalVolumeKg = totalVolume,
+        note = session.note,
         exercises = sortedExercises,
     )
 }
